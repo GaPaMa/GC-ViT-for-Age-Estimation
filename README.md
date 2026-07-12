@@ -139,10 +139,6 @@ PYTHONPATH=src python scripts/gradcam.py \
 
 The script discovers the deepest GC-ViT stage block from the installed `timm` model instead of relying on a layer name from an unrelated architecture.
 
-## Pretrained weights
-
-Model checkpoints are not committed because of their size. When released, place them in `weights/` and use the paths with the evaluation or Grad-CAM scripts.
-
 ## Dataset and responsible-use notice
 
 MORPH II, AFAD, IMDB-Clean, and UTKFace have their own access and usage conditions. This repository does not distribute images, annotations, generated indices, or pretrained weights containing restricted data. Obtain each dataset from its official source and follow its licence.
