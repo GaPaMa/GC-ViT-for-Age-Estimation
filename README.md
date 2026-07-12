@@ -30,6 +30,12 @@ $$
 
 where $y_i$ is the original age, $y_j$ is the donor age, and $\lambda$ is the proportion of the replaced facial area. Self-flip mode retains the original label. ARR is disabled during validation and inference.
 
+<p align="center">
+  <img src="assets/arr_examples.jpg" alt="Age-aware region replacement examples" width="100%">
+</p>
+
+<p align="center"><em>Qualitative ARR examples. The forced visualisation on the left exposes the selected donor regions; the training configuration on the right uses colour adaptation and feathered blending.</em></p>
+
 ## Reported results
 
 The table contains the best single-run GC-ViT results reported in the published paper. Lower MAE and higher CS@5 are better.
@@ -58,6 +64,9 @@ The published GC-ViT Small configuration has 50.52 M parameters and requires 8.5
 ## Repository structure
 
 ```text
+assets/
+  gc_vit_architecture.jpg  Complete GC-ViT architecture
+  arr_examples.jpg         ARR qualitative examples from the paper
 configs/
   gcvit_small.yaml       Example paper-aligned configuration
 scripts/
