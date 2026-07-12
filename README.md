@@ -4,15 +4,11 @@ Official code release for **[A Global-Context Vision Transformer for Facial Age 
 
 This work adapts the Global Context Vision Transformer (GC-ViT) to scalar facial-age regression. A lightweight MLP head is applied to the pooled final-stage embedding, combining GC-ViT's local window attention with global-context aggregation in a single hierarchical transformer.
 
-```mermaid
-flowchart LR
-    A["Aligned face"] --> B["224 x 224 input"]
-    B --> C["GC-ViT stem"]
-    C --> D["Four-stage local-global encoder"]
-    D --> E["Global average pooling"]
-    E --> F["Lightweight MLP"]
-    F --> G["Predicted age"]
-```
+<p align="center">
+  <img src="assets/gc_vit_architecture.jpg" alt="GC-ViT architecture for facial age estimation" width="100%">
+</p>
+
+<p align="center"><em>Overall architecture of the GC-ViT framework used for facial age estimation.</em></p>
 
 ## Paper highlights
 
@@ -21,6 +17,18 @@ flowchart LR
 - Composite regression objectives: MAE with MSE or SmoothL1.
 - Evaluation on MORPH II, AFAD, IMDB-Clean, and UTKFace.
 - Grad-CAM analysis, demographic analysis, repeated runs, and cross-dataset evaluation.
+
+## Age-aware region replacement (ARR)
+
+ARR is a training-only augmentation introduced to reduce over-reliance on isolated facial cues. With probability `p = 0.25`, it selects one or two semantically meaningful regions from the forehead, cheeks, nose, and mouth-chin area. The selected content is replaced using either an age-proximal donor face or a horizontally flipped region from the same image.
+
+Donor content is colour-adapted and blended with a feathered mask to avoid hard boundaries. In donor mode, the target age is adjusted according to the replaced area:
+
+$$
+y' = (1 - \lambda)y_i + \lambda y_j,
+$$
+
+where $y_i$ is the original age, $y_j$ is the donor age, and $\lambda$ is the proportion of the replaced facial area. Self-flip mode retains the original label. ARR is disabled during validation and inference.
 
 ## Reported results
 
