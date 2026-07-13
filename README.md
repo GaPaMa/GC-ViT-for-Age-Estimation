@@ -1,46 +1,54 @@
 # GC-ViT for Facial Age Estimation
 
-Official code release for **[A Global-Context Vision Transformer for Facial Age Estimation](https://link.springer.com/article/10.1007/s12559-026-10605-7)**, published open access in *Cognitive Computation* (2026).
+Official implementation of **[A Global-Context Vision Transformer for Facial Age Estimation](https://link.springer.com/article/10.1007/s12559-026-10605-7)**, published open access in *Cognitive Computation* (2026).
 
-This work adapts the Global Context Vision Transformer (GC-ViT) to scalar facial-age regression. A lightweight MLP head is applied to the pooled final-stage embedding, combining GC-ViT's local window attention with global-context aggregation in a single hierarchical transformer.
+The method adapts GC-ViT Small to scalar age regression with a compact MLP head. It combines local window attention and stage-wise global context, and uses age-aware region replacement (ARR) as a training-only regularizer.
 
 <p align="center">
-  <img src="assets/gc_vit_architecture.jpg" alt="GC-ViT architecture for facial age estimation" width="100%">
+  <img src="assets/gc_vit_architecture.jpg" alt="Complete GC-ViT architecture for facial age estimation" width="100%">
 </p>
 
-<p align="center"><em>Overall architecture of the GC-ViT framework used for facial age estimation.</em></p>
+<p align="center"><em>Complete GC-ViT facial-age architecture, including ARR, the hierarchical encoder, global average pooling, and the regression head.</em></p>
 
-## Paper highlights
+## Highlights
 
-- Pure transformer age-estimation backbone without an auxiliary CNN branch.
-- Local window self-attention combined with stage-wise global context.
-- Composite regression objectives: MAE with MSE or SmoothL1.
-- Evaluation on MORPH II, AFAD, IMDB-Clean, and UTKFace.
-- Grad-CAM analysis, demographic analysis, repeated runs, and cross-dataset evaluation.
+- GC-ViT Small backbone with local and global self-attention.
+- Global average pooling followed by a lightweight `[32, 1]` regression head for MORPH II, AFAD, and UTKFace.
+- Composite regression objectives using MAE with MSE or SmoothL1.
+- Age-aware region replacement with age-proximal donors and area-weighted soft labels.
+- Full author training stack: configuration loader, registered datasets/models/losses/metrics, Accelerate trainer, optimizers, schedulers, evaluation, and optional Grad-CAM.
+- Experiments on MORPH II, AFAD, IMDB-Clean, and UTKFace.
 
 ## Age-aware region replacement (ARR)
 
-ARR is a training-only augmentation introduced to reduce over-reliance on isolated facial cues. With probability `p = 0.25`, it selects one or two semantically meaningful regions from the forehead, cheeks, nose, and mouth-chin area. The selected content is replaced using either an age-proximal donor face or a horizontally flipped region from the same image.
+The ARR implementation is in [`src/age_estimation/face_region_replace.py`](src/age_estimation/face_region_replace.py) and is connected to the training dataset in [`src/age_estimation/datasets.py`](src/age_estimation/datasets.py).
 
-Donor content is colour-adapted and blended with a feathered mask to avoid hard boundaries. In donor mode, the target age is adjusted according to the replaced area:
+With probability `p = 0.25`, ARR selects one or two regions from five aligned-face templates: forehead, left cheek, right cheek, nose, and mouth-chin. It then uses either:
+
+- an age-proximal donor sampled from the training split; or
+- a horizontally flipped region from the same face.
+
+Donor content is colour-adapted and blended with a feathered mask. In donor mode, the regression target is interpolated according to the replaced area:
 
 $$
 y' = (1 - \lambda)y_i + \lambda y_j,
 $$
 
-where $y_i$ is the original age, $y_j$ is the donor age, and $\lambda$ is the proportion of the replaced facial area. Self-flip mode retains the original label. ARR is disabled during validation and inference.
+where $y_i$ is the original age, $y_j$ is the donor age, and $\lambda$ is the replaced-area fraction. Self-flip mode keeps the original label. ARR is disabled for validation and testing.
+
+The paper-aligned MORPH II configuration uses `p = 0.25`, age tolerance `τ = 5`, `K ∈ {1, 2}`, donor probability `0.6`, and feather size `21`.
 
 <p align="center">
   <img src="assets/arr_examples.jpg" alt="Age-aware region replacement examples" width="100%">
 </p>
 
-<p align="center"><em>Qualitative ARR examples. The forced visualisation on the left exposes the selected donor regions; the training configuration on the right uses colour adaptation and feathered blending.</em></p>
+<p align="center"><em>ARR examples from the paper. The forced examples expose the selected region; the normal training examples use colour adaptation and feathered blending.</em></p>
 
 ## Reported results
 
-The table contains the best single-run GC-ViT results reported in the published paper. Lower MAE and higher CS@5 are better.
+Best single-run results reported in the published paper:
 
-| Dataset | Training setup | MAE (years) | CS@5 |
+| Dataset | Training setup | MAE (years) ↓ | CS@5 ↑ |
 |---|---|---:|---:|
 | MORPH II | Target-only training | **2.41** | **88.78%** |
 | AFAD | IMDB-Clean pretraining, then fine-tuning | **3.09** | **81.50%** |
@@ -59,27 +67,33 @@ The table contains the best single-run GC-ViT results reported in the published 
 
 </details>
 
-The published GC-ViT Small configuration has 50.52 M parameters and requires 8.572 GFLOPs per 224 x 224 forward pass. It is an accuracy-oriented transformer baseline, not a lightweight deployment model.
+GC-ViT Small has 50.52 M parameters and requires 8.572 GFLOPs for a 224 × 224 forward pass in the reported setting. It is an accuracy-oriented transformer baseline rather than a lightweight deployment model.
 
 ## Repository structure
 
 ```text
 assets/
-  gc_vit_architecture.jpg  Complete GC-ViT architecture
-  arr_examples.jpg         ARR qualitative examples from the paper
+  gc_vit_architecture.jpg       Complete architecture figure
+  arr_examples.jpg              ARR examples from the paper
 configs/
-  gcvit_small.yaml       Example paper-aligned configuration
+  gc_vit_morph2.py              Paper-aligned MORPH II parameters
 scripts/
-  train.py               Training entry point
-  evaluate.py            MAE, Pearson, CS@5 and CS@10 evaluation
-  gradcam.py             GC-ViT Grad-CAM visualisation
-src/gcvit_age/
-  model.py               GC-ViT age regressor and checkpoint loading
-  data.py                CSV-indexed licensed-dataset loader
-  losses.py              Composite regression objectives
-  metrics.py             Paper evaluation metrics
-tests/
-  test_metrics.py
+  train.py                      Training entry point
+  train.sh                      Single-/multi-GPU launcher
+  device.sh                     GPU discovery helper
+  evaluate.py                   MAE, PC, CS@5, and CS@10 evaluation
+  gradcam.py                    Optional qualitative visualization
+src/age_estimation/
+  configs.py                    Python configuration loader
+  data.py                       Albumentations pipelines
+  datasets.py                   Split loader and ARR integration
+  face_region_replace.py        ARR implementation
+  models/gc_vit.py              Author GC-ViT regression model
+  losses/                       Composite and optional center losses
+  metrics.py                    Paper evaluation metrics
+  optimizers.py                 Optimizer registry
+  schedulers.py                 Warmup-cosine and other schedulers
+  trainer.py                    Accelerate training/evaluation loop
 ```
 
 ## Installation
@@ -88,79 +102,94 @@ Python 3.10 or later is recommended.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -U pip
 pip install -e .
 ```
 
-The implementation uses the `gcvit_small` model provided by `timm`.
+For Grad-CAM:
 
-## Dataset index
-
-Datasets are not included. Create a CSV index with relative image paths, numeric ages, and split labels:
-
-```csv
-path,age,split
-MORPH2/000001.jpg,43,train
-MORPH2/000002.jpg,51,val
-MORPH2/000003.jpg,38,test
+```bash
+pip install -e ".[visualization]"
 ```
 
-The paper uses the following protocols:
+The backbone is provided by `timm`; the training loop uses Hugging Face Accelerate.
 
-- MORPH II and AFAD: random 80/20 train/test split, with 10% of training held out for validation (72/8/20 overall).
-- IMDB-Clean: the dataset's established split.
-- UTKFace: the CORAL/MiVOLO subset within ages 21-60 (13,144 training and 3,287 test images).
+## Dataset preparation
 
-These protocols may contain identity overlap. Results should therefore be interpreted as protocol-comparable benchmarks, not strict subject-disjoint evaluation.
+Datasets are not included. Set `AGE_DATA_ROOT` to the directory containing each dataset and its split indices:
+
+```text
+/path/to/datasets/
+  MORPH2/
+    Train.pkl
+    Val.pkl
+    Test.pkl
+    images/...
+```
+
+CSV, JSON, JSONL, and pickle split files are supported. A CSV split needs at least `path` and `age` columns:
+
+```csv
+path,age
+images/000001.jpg,43
+images/000002.jpg,51
+```
+
+Relative image paths are resolved below `AGE_DATA_ROOT/MORPH2/`. A combined index may also include a `split` column. Update the `dataset` and split paths in the Python configuration for AFAD, IMDB-Clean, or UTKFace.
+
+The paper uses random 72/8/20 train/validation/test partitions for MORPH II and AFAD, the established IMDB-Clean split, and the CORAL/MiVOLO UTKFace subset covering ages 21–60.
 
 ## Training
 
-The example configuration follows the MORPH II loss recipe (MAE + MSE, 0.6/0.4):
+The included MORPH II configuration uses GC-ViT Small, 224 × 224 inputs, AdamW at `2e-4`, weight decay `0.05`, warmup-cosine scheduling, gradient clipping at `1.0`, ARR, and the paper's MORPH II composite loss.
 
 ```bash
-PYTHONPATH=src python scripts/train.py \
-  --config configs/gcvit_small.yaml \
-  --data-root /path/to/data \
-  --index /path/to/morph2_index.csv \
-  --output runs/morph2
+AGE_DATA_ROOT=/path/to/datasets \
+bash scripts/train.sh configs/gc_vit_morph2.py
 ```
 
-For IMDB-Clean, AFAD, and UTKFace, change the loss to MAE + SmoothL1 with weights 0.7/0.3. The paper uses AdamW, weight decay 0.05, gradient clipping at 1.0, and a warmup-cosine schedule. The compact public trainer uses cosine annealing and is intended as a transparent starting point; exact reproduction also requires the paper's dataset-specific warmup schedule, preprocessing, ARR augmentation, and licensed data splits.
+To choose GPUs explicitly:
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1 AGE_DATA_ROOT=/path/to/datasets \
+bash scripts/train.sh configs/gc_vit_morph2.py
+```
+
+For IMDB-Clean, AFAD, and UTKFace, use MAE + SmoothL1 with weights `0.7/0.3`; IMDB-Clean uses a `[64, 1]` regression head, while the other reported configurations use `[32, 1]`.
 
 ## Evaluation
 
+Evaluation is the core reproducibility command: it loads a checkpoint and reports the four paper metrics on the configured validation or test split.
+
 ```bash
-PYTHONPATH=src python scripts/evaluate.py \
-  --config configs/gcvit_small.yaml \
-  --checkpoint runs/morph2/best.pth \
-  --data-root /path/to/data \
-  --index /path/to/morph2_index.csv \
+AGE_DATA_ROOT=/path/to/datasets \
+python scripts/evaluate.py \
+  --config_file configs/gc_vit_morph2.py \
+  --checkpoint /path/to/best.pth \
   --split test
 ```
 
-The command reports MAE, Pearson correlation, CS@5, and CS@10.
+## Grad-CAM (optional)
 
-## Grad-CAM
+Grad-CAM is not required to train the model or reproduce the numerical metrics. It is included only for the qualitative attention analysis presented in the paper.
 
 ```bash
-PYTHONPATH=src python scripts/gradcam.py \
-  --config configs/gcvit_small.yaml \
-  --checkpoint runs/morph2/best.pth \
-  --data-root /path/to/data \
-  --index /path/to/morph2_index.csv \
-  --split test \
-  --max-samples 32 \
+AGE_DATA_ROOT=/path/to/datasets \
+python scripts/gradcam.py \
+  --config_file configs/gc_vit_morph2.py \
+  --checkpoint /path/to/best.pth \
+  --max_samples 32 \
   --output outputs/gradcam
 ```
 
-The script discovers the deepest GC-ViT stage block from the installed `timm` model instead of relying on a layer name from an unrelated architecture.
+The script discovers the deepest GC-ViT stage block instead of using a layer name from another architecture.
 
 ## Dataset and responsible-use notice
 
-MORPH II, AFAD, IMDB-Clean, and UTKFace have their own access and usage conditions. This repository does not distribute images, annotations, generated indices, or pretrained weights containing restricted data. Obtain each dataset from its official source and follow its licence.
+MORPH II, AFAD, IMDB-Clean, and UTKFace have their own access and usage conditions. Obtain each dataset from its official source and follow its licence.
 
-Facial age estimation can be affected by demographic imbalance, image quality, and domain shift. Do not use this research code as the sole basis for consequential decisions or age verification.
+Facial age estimation can be affected by demographic imbalance, image quality, and domain shift. Do not use this research implementation as the sole basis for consequential decisions or age verification.
 
 ## Citation
 
@@ -177,8 +206,8 @@ Facial age estimation can be affected by demographic imbalance, image quality, a
 }
 ```
 
-GC-ViT was originally introduced by Hatamizadeh et al. If you use the backbone, please also cite the original GC-ViT paper and respect the licences of `timm` and its upstream implementations.
+GC-ViT was introduced by Hatamizadeh et al. Please also cite the original GC-ViT paper when using the backbone.
 
 ## License
 
-The original code in this repository is released under the MIT License. Third-party libraries and datasets retain their own licences.
+The project code is released under the MIT License. Third-party libraries and datasets retain their own licences.
